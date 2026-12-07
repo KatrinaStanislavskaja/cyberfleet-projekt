@@ -1,0 +1,31 @@
+### IoT -> corp_net (peab ebaõnnestuma)
+ping: bad address 'ws-fin-01'
+PING 172.30.20.12 (172.30.20.12): 56 data bytes
+
+--- 172.30.20.12 ping statistics ---
+2 packets transmitted, 0 packets received, 100% packet loss
+
+### hq-controller -> teised vörgud (peab õnnestuma)
+PING ws-fin-01 (172.30.20.12) 56(84) bytes of data.
+64 bytes from ws-fin-01.cyberfleet-projekt_corp_net (172.30.20.12): icmp_seq=1 ttl=64 time=0.311 ms
+64 bytes from ws-fin-01.cyberfleet-projekt_corp_net (172.30.20.12): icmp_seq=2 ttl=64 time=0.060 ms
+
+--- ws-fin-01 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1014ms
+rtt min/avg/max/mdev = 0.060/0.185/0.311/0.125 ms
+PING iot-sensor-1 (172.30.30.21) 56(84) bytes of data.
+64 bytes from iot-sensor-1.cyberfleet-projekt_dmz_iot (172.30.30.21): icmp_seq=1 ttl=64 time=0.160 ms
+64 bytes from iot-sensor-1.cyberfleet-projekt_dmz_iot (172.30.30.21): icmp_seq=2 ttl=64 time=0.063 ms
+
+--- iot-sensor-1 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1000ms
+rtt min/avg/max/mdev = 0.063/0.111/0.160/0.048 ms
+
+### Ansible ping
+ws-dev-01 | SUCCESS => {
+ws-fin-01 | SUCCESS => {
+kiosk-lobby | SUCCESS => {
+iot-sensor-1 | SUCCESS => {
+srv-app-01 | SUCCESS => {
+backup-vault | SUCCESS => {
+iot-cam-1 | SUCCESS => {

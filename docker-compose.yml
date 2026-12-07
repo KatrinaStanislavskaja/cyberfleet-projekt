@@ -1,0 +1,65 @@
+x-ubuntu: &ubuntu
+  build: { context: ./docker, dockerfile: Dockerfile.apt, args: { BASE: "ubuntu:24.04" } }
+x-debian: &debian
+  build: { context: ./docker, dockerfile: Dockerfile.apt, args: { BASE: "debian:12" } }
+
+services:
+  hq-controller:
+    build: { context: ./docker, dockerfile: Dockerfile.hq }
+    container_name: hq-controller
+    hostname: hq-controller
+    ports: ["8080:80"]
+    volumes: ["./:/ansible"]
+    working_dir: /ansible
+    environment: { ANSIBLE_HOST_KEY_CHECKING: "False" }
+    networks:
+      mgmt_net: { ipv4_address: 172.30.10.10 }
+      corp_net: { ipv4_address: 172.30.20.10 }
+      dmz_iot: { ipv4_address: 172.30.30.10 }
+
+  backup-vault:
+    <<: *debian
+    container_name: backup-vault
+    hostname: backup-vault
+    networks: { mgmt_net: { ipv4_address: 172.30.10.20 } }
+
+  ws-dev-01:
+    <<: *ubuntu
+    container_name: ws-dev-01
+    hostname: ws-dev-01
+    networks: { corp_net: { ipv4_address: 172.30.20.11 } }
+
+  ws-fin-01:
+    <<: *ubuntu
+    container_name: ws-fin-01
+    hostname: ws-fin-01
+    networks: { corp_net: { ipv4_address: 172.30.20.12 } }
+
+  srv-app-01:
+    build: { context: ./docker, dockerfile: Dockerfile.rocky }
+    container_name: srv-app-01
+    hostname: srv-app-01
+    networks: { corp_net: { ipv4_address: 172.30.20.20 } }
+
+  kiosk-lobby:
+    <<: *debian
+    container_name: kiosk-lobby
+    hostname: kiosk-lobby
+    networks: { dmz_iot: { ipv4_address: 172.30.30.11 } }
+
+  iot-sensor-1:
+    build: { context: ./docker, dockerfile: Dockerfile.alpine }
+    container_name: iot-sensor-1
+    hostname: iot-sensor-1
+    networks: { dmz_iot: { ipv4_address: 172.30.30.21 } }
+
+  iot-cam-1:
+    build: { context: ./docker, dockerfile: Dockerfile.apt, args: { BASE: "debian:12-slim" } }
+    container_name: iot-cam-1
+    hostname: iot-cam-1
+    networks: { dmz_iot: { ipv4_address: 172.30.30.22 } }
+
+networks:
+  mgmt_net: { ipam: { config: [{ subnet: 172.30.10.0/24 }] } }
+  corp_net: { ipam: { config: [{ subnet: 172.30.20.0/24 }] } }
+  dmz_iot: { ipam: { config: [{ subnet: 172.30.30.0/24 }] } }

@@ -1,0 +1,4 @@
+FROM alpine:3.20
+RUN apk add --no-cache openssh-server python3 && ssh-keygen -A \
+ && sed -i 's/^root:!/root:*/' /etc/shadow
+CMD ["sh", "-c", "/usr/sbin/sshd; while true; do echo \"$(date -Iseconds) temp=$((18 + RANDOM % 10))C\" >> /var/log/sensor.log; sleep 60; done"]

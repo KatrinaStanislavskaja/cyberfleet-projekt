@@ -1,0 +1,3 @@
+FROM rockylinux:9
+RUN dnf install -y openssh-server python3 sudo iputils iproute && ssh-keygen -A
+CMD ["/usr/sbin/sshd", "-D"]
