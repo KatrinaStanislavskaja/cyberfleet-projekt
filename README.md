@@ -1,6 +1,6 @@
 # CyberFleet 2026
 
-Autorid: Katrina Stanislavskaja
+Autorid: Katrina Stanislavskaja,Diana Neidla,Henri Undrits
 
 ## Käivitamine
 ````bash
