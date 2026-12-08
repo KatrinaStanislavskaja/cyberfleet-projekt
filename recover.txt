@@ -6,18 +6,18 @@ ok: [ws-dev-01]
 ok: [ws-fin-01]
 ok: [kiosk-lobby]
 ok: [iot-sensor-1]
-ok: [srv-app-01]
 ok: [backup-vault]
+ok: [srv-app-01]
 changed: [iot-cam-1]
 
 TASK [Tapa protsessid, mille binaar on kustutatud (/tmp, /dev/shm, /var/tmp)] ***
-ok: [ws-fin-01]
-ok: [ws-dev-01]
-ok: [kiosk-lobby]
 ok: [iot-sensor-1]
+ok: [kiosk-lobby]
+ok: [ws-dev-01]
+ok: [ws-fin-01]
 ok: [iot-cam-1]
-ok: [srv-app-01]
 ok: [backup-vault]
+ok: [srv-app-01]
 
 PLAY [Sulge volitamata port 4444] **********************************************
 

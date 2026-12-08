@@ -29,6 +29,17 @@
       register: ghost
       changed_when: "'KILLED' in ghost.stdout"
 
+    - name: Tapa tuntud kaevur xmr_miner nime järgi (varuvariant)
+      ansible.builtin.shell: |
+        for p in /proc/[0-9]*; do
+          if [ "$(cat $p/comm 2>/dev/null)" = "xmr_miner" ]; then
+            kill -9 "${p#/proc/}" && echo "KILLED ${p#/proc/} xmr_miner"
+          fi
+        done
+        exit 0
+      register: miner_name
+      changed_when: "'KILLED' in miner_name.stdout"
+
 - name: Sulge volitamata port 4444
   hosts: all:!iot-sensor-1
   gather_facts: false
