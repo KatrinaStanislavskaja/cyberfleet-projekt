@@ -74,20 +74,20 @@
   gather_facts: false
 
   vars:
-    acc_user: accountant
-    acc_home: "/home/accountant"
-    acc_dir: "/home/accountant/Raamatupidamine_2026"
+    acc_user: raamatupidaja
+    acc_home: "/home/raamatupidaja"
+    acc_dir: "/home/raamatupidaja/Raamatupidamine_2026"
 
   tasks:
-    - name: Loo grupp accountants
+    - name: Loo grupp raamatupidajad
       ansible.builtin.group:
-        name: accountants
+        name: raamatupidajad
         state: present
 
     - name: Loo raamatupidaja kasutaja (ainult oma grupp, ilma sudo-ta)
       ansible.builtin.user:
         name: "{{ acc_user }}"
-        group: accountants
+        group: raamatupidajad
         groups: []
         append: false
         shell: /bin/bash
@@ -96,7 +96,7 @@
 
     - name: Eemalda sudo õigused, kui need on olemas
       ansible.builtin.file:
-        path: /etc/sudoers.d/accountant
+        path: /etc/sudoers.d/raamatupidaja
         state: absent
 
     - name: Kodukataloog 0700 (teised kasutajad ei näe)
@@ -104,7 +104,7 @@
         path: "{{ acc_home }}"
         state: directory
         owner: "{{ acc_user }}"
-        group: accountants
+        group: raamatupidajad
         mode: "0700"
 
     - name: Umask 0077 .profile ja .bashrc faili
@@ -112,7 +112,7 @@
         path: "{{ acc_home }}/{{ item }}"
         create: true
         owner: "{{ acc_user }}"
-        group: accountants
+        group: raamatupidajad
         mode: "0600"
         marker: "# {mark} CYBERFLEET UMASK"
         block: "umask 0077"
@@ -123,7 +123,7 @@
         path: "{{ acc_dir }}"
         state: directory
         owner: "{{ acc_user }}"
-        group: accountants
+        group: raamatupidajad
         mode: "0700"
 
 - name: Kiosk profiil (kiosk-lobby)

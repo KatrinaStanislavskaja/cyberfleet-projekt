@@ -9,7 +9,7 @@
 #   ansible-playbook -i hosts.ini 05_fim.yml --tags fim_check
 
 - name: File Integrity Monitoring (Osquery)
-  hosts: workstations:servers:kiosks:vault
+  hosts: workstations:servers:kiosks:vault:iot:!iot-sensor-1
   become: true
   gather_facts: false
 
@@ -47,7 +47,7 @@
     # Rekursiivselt jälgitavad raamatupidamiskataloogid
     fim_accounting_dirs:
       - /srv/accounting
-      - /home/accountant
+      - /home/raamatupidaja
 
     # Failid ja kataloogid, mida isetervendus automaatselt taastab või karantiini paneb.
     # Shadow, passwd ja group on ainult hoiatuse all, sest nende muutused on tavaliselt legitiimsed.
@@ -81,7 +81,7 @@
         - { path: "{{ fim_snapshot_dir }}", mode: "0700" }
         - { path: "{{ fim_log_dir }}", mode: "0750" }
 
-     - name: Paigalda FIM skanner
+    - name: Paigalda FIM skanner
       ansible.builtin.template:
         src: templates/fim_scan.py.j2
         dest: /usr/local/sbin/fim_scan.py

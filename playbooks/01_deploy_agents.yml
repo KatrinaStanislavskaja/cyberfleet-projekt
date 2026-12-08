@@ -3,7 +3,7 @@
 # iot-sensor-1 (Alpine) on välja jäetud.
 
 - name: Osquery paigaldus Debian/Ubuntu hostidele
-  hosts: workstations:kiosks:iot:vault
+  hosts: workstations:kiosks:iot:vault:!iot-sensor-1
   become: true
   gather_facts: false
 

@@ -2,7 +2,7 @@
 # Käivitus:  ansible-playbook -i hosts.ini 04_hardening.yml
 
 - name: Süsteemi karmistamine
-  hosts: workstations:servers:kiosks:vault:iot
+  hosts: workstations:servers:kiosks:vault:iot:!iot-sensor-1
   become: true
   gather_facts: true
 
