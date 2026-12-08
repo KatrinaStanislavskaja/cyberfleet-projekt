@@ -1,0 +1,169 @@
+---
+# 06_fleet_backup.yml - krüpteeritud varundus
+# tar.gz -> AES-256 (OpenSSL) -> SHA-256 -> backup-vault
+# Andmed liiguvad: klient -> hq-controller -> backup-vault
+# Võti: /ansible/.backup_pass (ei lähe Giti, vt .gitignore). Ilma võtmeta pole taastet!
+
+- name: Varunduse parooli ettevalmistus
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Loo varunduse parool, kui seda veel pole
+      ansible.builtin.shell: |
+        test -s /ansible/.backup_pass || (umask 077; tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 40 > /ansible/.backup_pass)
+      changed_when: false
+
+- name: Pakkimine ja krüpteerimine klientidel
+  hosts: ws-fin-01:ws-dev-01:srv-app-01:iot-sensor-1
+  gather_facts: true
+  vars:
+    backup_sources:
+      ws-fin-01: /home/raamatupidaja/Raamatupidamine_2026
+      ws-dev-01: /home/developer
+      srv-app-01: /etc
+      iot-sensor-1: /var/log/sensor.log
+    bkp_pass: "{{ lookup('file', '/ansible/.backup_pass') | trim }}"
+  tasks:
+    - name: Määra faili nimi ja allikas
+      ansible.builtin.set_fact:
+        bkp_name: "{{ inventory_hostname }}_{{ ansible_date_time.date }}_{{ ansible_date_time.time | replace(':', '') }}"
+        bkp_src: "{{ backup_sources[inventory_hostname] }}"
+
+    - name: Kontrolli, et tar ja openssl on olemas
+      ansible.builtin.shell: |
+        for t in tar openssl; do
+          command -v $t >/dev/null 2>&1 && continue
+          if command -v apk >/dev/null 2>&1; then apk add --no-cache $t
+          elif command -v apt-get >/dev/null 2>&1; then apt-get update -qq && apt-get install -y -qq $t
+          else dnf install -y $t
+          fi
+        done
+      changed_when: false
+
+    - name: Kontrolli, et varundatav allikas on olemas
+      ansible.builtin.stat:
+        path: "{{ bkp_src }}"
+      register: src_stat
+
+    - name: Katkesta, kui allikat pole
+      ansible.builtin.assert:
+        that: src_stat.stat.exists
+        fail_msg: "{{ bkp_src }} puudub hostil {{ inventory_hostname }}"
+
+    - name: Loo ajutine kataloog
+      ansible.builtin.file:
+        path: /tmp/bkp
+        state: directory
+        mode: "0700"
+
+    - name: Paki allikas (tar.gz)
+      ansible.builtin.command:
+        argv:
+          - tar
+          - czf
+          - "/tmp/bkp/{{ bkp_name }}.tar.gz"
+          - -C
+          - /
+          - "{{ bkp_src[1:] }}"
+      register: tar_res
+      failed_when: tar_res.rc not in [0, 1]
+      changed_when: true
+
+    - name: Krüpteeri AES-256
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - enc
+          - -aes-256-cbc
+          - -pbkdf2
+          - -salt
+          - -in
+          - "/tmp/bkp/{{ bkp_name }}.tar.gz"
+          - -out
+          - "/tmp/bkp/{{ bkp_name }}.enc"
+          - -pass
+          - env:BKP_PASS
+      environment:
+        BKP_PASS: "{{ bkp_pass }}"
+      no_log: true
+      changed_when: true
+
+    - name: Arvuta SHA-256 kontrollsumma
+      ansible.builtin.shell: "sha256sum {{ bkp_name }}.enc > {{ bkp_name }}.enc.sha256"
+      args:
+        chdir: /tmp/bkp
+      changed_when: true
+
+    - name: Kustuta krüpteerimata pakk
+      ansible.builtin.file:
+        path: "/tmp/bkp/{{ bkp_name }}.tar.gz"
+        state: absent
+
+    - name: Too krüpteeritud fail ja kontrollsumma hq-controllerisse
+      ansible.builtin.fetch:
+        src: "/tmp/bkp/{{ item }}"
+        dest: "/tmp/fleet_backup/{{ inventory_hostname }}/"
+        flat: true
+      loop:
+        - "{{ bkp_name }}.enc"
+        - "{{ bkp_name }}.enc.sha256"
+
+    - name: Kustuta ajutised failid kliendilt
+      ansible.builtin.file:
+        path: /tmp/bkp
+        state: absent
+
+- name: Salvesta backup-vault serverisse ja kontrolli
+  hosts: backup-vault
+  gather_facts: false
+  vars:
+    backup_hosts: [ws-fin-01, ws-dev-01, srv-app-01, iot-sensor-1]
+  tasks:
+    - name: Loo /backup ja hostide kataloogid
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+      loop: "{{ ['/backup'] + (backup_hosts | map('regex_replace', '^(.*)$', '/backup/\\1') | list) }}"
+
+    - name: Kopeeri krüpteeritud failid
+      ansible.builtin.copy:
+        src: "/tmp/fleet_backup/{{ item }}/{{ hostvars[item].bkp_name }}.enc"
+        dest: "/backup/{{ item }}/"
+        mode: "0600"
+      loop: "{{ backup_hosts }}"
+
+    - name: Kopeeri SHA-256 kontrollsummad
+      ansible.builtin.copy:
+        src: "/tmp/fleet_backup/{{ item }}/{{ hostvars[item].bkp_name }}.enc.sha256"
+        dest: "/backup/{{ item }}/"
+        mode: "0600"
+      loop: "{{ backup_hosts }}"
+
+    - name: Kontrolli SHA-256 vaultis
+      ansible.builtin.command:
+        cmd: "sha256sum -c {{ hostvars[item].bkp_name }}.enc.sha256"
+        chdir: "/backup/{{ item }}"
+      register: sha_check
+      changed_when: false
+      loop: "{{ backup_hosts }}"
+
+    - name: Näita kontrolli tulemust
+      ansible.builtin.debug:
+        msg: "{{ item.stdout }}"
+      loop: "{{ sha_check.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+- name: Puhasta hq-controlleri ajutised failid
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Kustuta /tmp/fleet_backup
+      ansible.builtin.file:
+        path: /tmp/fleet_backup
+        state: absent
