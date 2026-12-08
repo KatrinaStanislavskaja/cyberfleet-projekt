@@ -1,0 +1,97 @@
+
+PLAY [File Integrity Monitoring (Osquery)] *************************************
+
+TASK [Tuleta võrgutsoon Ansible grupi nimest] **********************************
+ok: [ws-dev-01]
+ok: [ws-fin-01]
+ok: [srv-app-01]
+ok: [kiosk-lobby]
+ok: [backup-vault]
+ok: [iot-cam-1]
+
+TASK [Käivita FIM drift-kontroll ja isetervendus] ******************************
+ok: [ws-dev-01]
+ok: [backup-vault]
+ok: [ws-fin-01]
+ok: [kiosk-lobby]
+ok: [srv-app-01]
+ok: [iot-cam-1]
+
+TASK [Hoiatus lahendamata FIM muudatuste kohta] ********************************
+skipping: [ws-dev-01]
+skipping: [ws-fin-01]
+skipping: [srv-app-01]
+skipping: [kiosk-lobby]
+skipping: [backup-vault]
+ok: [iot-cam-1] => {
+    "msg": "iot-cam-1: lahendamata FIM muudatusi, vt /var/log/fim/fim.log"
+}
+
+TASK [Seire - käivitamata binaarid (on_disk = 0)] ******************************
+ok: [backup-vault]
+ok: [ws-dev-01]
+ok: [ws-fin-01]
+ok: [kiosk-lobby]
+ok: [iot-cam-1]
+ok: [srv-app-01]
+
+TASK [Seire - UID 0 kontod] ****************************************************
+ok: [backup-vault]
+ok: [ws-dev-01]
+ok: [kiosk-lobby]
+ok: [ws-fin-01]
+ok: [srv-app-01]
+ok: [iot-cam-1]
+
+TASK [Hinda seire tulemusi] ****************************************************
+ok: [srv-app-01]
+ok: [ws-fin-01]
+ok: [kiosk-lobby]
+ok: [backup-vault]
+ok: [ws-dev-01]
+ok: [iot-cam-1]
+
+TASK [Hoiatus käivitamata protsesside kohta] ***********************************
+skipping: [ws-dev-01]
+skipping: [ws-fin-01]
+skipping: [srv-app-01]
+skipping: [kiosk-lobby]
+skipping: [backup-vault]
+skipping: [iot-cam-1]
+
+TASK [Hoiatus lisakontode kohta UID 0] *****************************************
+skipping: [ws-dev-01]
+skipping: [ws-fin-01]
+skipping: [srv-app-01]
+skipping: [kiosk-lobby]
+skipping: [backup-vault]
+ok: [iot-cam-1] => {
+    "msg": "iot-cam-1: UID 0 konto, mis pole root: ['shadow_admin']"
+}
+
+TASK [Seire - volitamata kuulavad pordid (lubatud ainult 22)] ******************
+ok: [ws-dev-01]
+ok: [kiosk-lobby]
+ok: [backup-vault]
+ok: [ws-fin-01]
+ok: [srv-app-01]
+ok: [iot-cam-1]
+
+TASK [Hoiatus volitamata portide kohta] ****************************************
+skipping: [ws-dev-01]
+skipping: [ws-fin-01]
+skipping: [srv-app-01]
+ok: [kiosk-lobby] => (item={'name': 'python3', 'port': '4444'}) => {
+    "msg": "kiosk-lobby: VOLITAMATA PORT 4444 (python3)"
+}
+skipping: [backup-vault]
+skipping: [iot-cam-1]
+
+PLAY RECAP *********************************************************************
+backup-vault               : ok=6    changed=0    unreachable=0    failed=0    skipped=4    rescued=0    ignored=0   
+iot-cam-1                  : ok=8    changed=0    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0   
+kiosk-lobby                : ok=7    changed=0    unreachable=0    failed=0    skipped=3    rescued=0    ignored=0   
+srv-app-01                 : ok=6    changed=0    unreachable=0    failed=0    skipped=4    rescued=0    ignored=0   
+ws-dev-01                  : ok=6    changed=0    unreachable=0    failed=0    skipped=4    rescued=0    ignored=0   
+ws-fin-01                  : ok=6    changed=0    unreachable=0    failed=0    skipped=4    rescued=0    ignored=0   
+

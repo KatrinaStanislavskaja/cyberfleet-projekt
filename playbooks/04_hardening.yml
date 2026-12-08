@@ -71,7 +71,7 @@
     - name: SSH - kontrolli, et kriitilised väärtused on rakendunud
       ansible.builtin.assert:
         that:
-          - "'permitrootlogin prohibit-password' in sshd_effective.stdout"
+          - "sshd_effective.stdout is search('permitrootlogin (prohibit-password|without-password)')"
           - "'permitemptypasswords no' in sshd_effective.stdout"
           - "'passwordauthentication no' in sshd_effective.stdout"
         fail_msg: "sshd efektiivne konfiguratsioon ei vasta nõuetele, kontrolli /etc/ssh/sshd_config.d/ drop-in faile"
@@ -126,6 +126,26 @@
       loop: "{{ sysctl_params | dict2items }}"
       when: not is_container
       tags: [sysctl]
+
+    - name: Sisselogimise teade /etc/motd
+      ansible.builtin.copy:
+        dest: /etc/motd
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          Ainult volitatud kasutajatele. Tegevus on logitud ja jälgitud.
+      tags: [ssh]
+
+    - name: Eemalda ohtlikud tööriistad kioskist ja IoT-seadmetest
+      ansible.builtin.shell: |
+        for p in telnet netcat-openbsd netcat-traditional ncat gcc g++ make; do
+          apt-get purge -y $p >/dev/null 2>&1
+        done
+        exit 0
+      when: "('kiosks' in group_names or 'iot' in group_names) and ansible_os_family == 'Debian'"
+      changed_when: false
+      tags: [tools]
 
   handlers:
     - name: reload sshd

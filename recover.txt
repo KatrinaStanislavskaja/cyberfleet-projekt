@@ -1,0 +1,94 @@
+
+PLAY [Eemalda volitamata UID 0 kontod ja kahtlased protsessid] *****************
+
+TASK [Eemalda UID 0 kontod, mis pole root] *************************************
+ok: [ws-dev-01]
+ok: [ws-fin-01]
+ok: [kiosk-lobby]
+ok: [iot-sensor-1]
+ok: [srv-app-01]
+ok: [backup-vault]
+changed: [iot-cam-1]
+
+TASK [Tapa protsessid, mille binaar on kustutatud (/tmp, /dev/shm, /var/tmp)] ***
+ok: [ws-fin-01]
+ok: [ws-dev-01]
+ok: [kiosk-lobby]
+ok: [iot-sensor-1]
+ok: [iot-cam-1]
+ok: [srv-app-01]
+ok: [backup-vault]
+
+PLAY [Sulge volitamata port 4444] **********************************************
+
+TASK [Tapa protsess, mis kuulab porti 4444] ************************************
+ok: [ws-dev-01]
+ok: [ws-fin-01]
+changed: [kiosk-lobby]
+ok: [iot-cam-1]
+ok: [backup-vault]
+ok: [srv-app-01]
+
+PLAY [Leia uusim ws-fin-01 varukoopia backup-vaultist] *************************
+
+TASK [Leia uusim .enc fail] ****************************************************
+ok: [backup-vault]
+
+TASK [Jäta faili nimi meelde] **************************************************
+ok: [backup-vault]
+
+TASK [Kontrolli SHA-256 vaultis] ***********************************************
+ok: [backup-vault]
+
+TASK [Too fail hq-controllerisse] **********************************************
+changed: [backup-vault] => (item=ws-fin-01_2026-12-08_210318.enc)
+changed: [backup-vault] => (item=ws-fin-01_2026-12-08_210318.enc.sha256)
+
+PLAY [Taasta ws-fin-01 raamatupidamisfailid] ***********************************
+
+TASK [Loo ajutine kataloog] ****************************************************
+changed: [ws-fin-01]
+
+TASK [Kopeeri krüpteeritud varukoopia] *****************************************
+changed: [ws-fin-01] => (item=ws-fin-01_2026-12-08_210318.enc)
+changed: [ws-fin-01] => (item=ws-fin-01_2026-12-08_210318.enc.sha256)
+
+TASK [Kontrolli SHA-256 enne dekrüpteerimist] **********************************
+ok: [ws-fin-01]
+
+TASK [Dekrüpteeri AES-256] *****************************************************
+changed: [ws-fin-01]
+
+TASK [Paki failid algsesse kohta] **********************************************
+changed: [ws-fin-01]
+
+TASK [Kustuta ajutised failid] *************************************************
+changed: [ws-fin-01]
+
+TASK [Kontrolli taastatud faile] ***********************************************
+ok: [ws-fin-01]
+
+TASK [Näita taastatud faile] ***************************************************
+ok: [ws-fin-01] => {
+    "restored.stdout_lines": [
+        "total 8",
+        "-rw-r--r-- 1 raamatupidaja raamatupidajad 19 Dec  8 21:03 arve001.txt",
+        "-rw-r--r-- 1 raamatupidaja raamatupidajad 17 Dec  8 21:03 palgad.txt"
+    ]
+}
+
+PLAY [Puhasta hq-controlleri ajutised failid] **********************************
+
+TASK [Kustuta /tmp/restore] ****************************************************
+changed: [localhost]
+
+PLAY RECAP *********************************************************************
+backup-vault               : ok=7    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+iot-cam-1                  : ok=3    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+iot-sensor-1               : ok=2    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+kiosk-lobby                : ok=3    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+localhost                  : ok=1    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+srv-app-01                 : ok=3    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+ws-dev-01                  : ok=3    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+ws-fin-01                  : ok=11   changed=5    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+
