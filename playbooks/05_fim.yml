@@ -145,3 +145,16 @@
       tags: [fim_check, never]
 
       
+
+    - name: Seire - volitamata kuulavad pordid (lubatud ainult 22)
+      ansible.builtin.command: >
+        osqueryi --json "SELECT DISTINCT lp.port, p.name FROM listening_ports lp JOIN processes p ON lp.pid = p.pid WHERE lp.port > 0 AND lp.port != 22;"
+      register: fim_ports
+      changed_when: false
+      tags: [fim_check, never]
+
+    - name: Hoiatus volitamata portide kohta
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: VOLITAMATA PORT {{ item.port }} ({{ item.name }})"
+      loop: "{{ fim_ports.stdout | from_json }}"
+      tags: [fim_check, never]

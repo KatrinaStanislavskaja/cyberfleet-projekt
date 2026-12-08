@@ -1,0 +1,145 @@
+---
+# 07_incident_response.yml - intsidentide likvideerimine ja taaste
+# 1) volitamata UID 0 kontod  2) kustutatud binaariga protsessid
+# 3) port 4444                4) ws-fin-01 taaste backup-vaultist (AES-256)
+
+- name: Eemalda volitamata UID 0 kontod ja kahtlased protsessid
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Eemalda UID 0 kontod, mis pole root
+      ansible.builtin.shell: |
+        for u in $(awk -F: '$3==0 && $1!="root"{print $1}' /etc/passwd); do
+          sed -i "/^${u}:/d" /etc/passwd
+          sed -i "/^${u}:/d" /etc/shadow 2>/dev/null
+          echo "REMOVED $u"
+        done
+      register: uid0
+      changed_when: "'REMOVED' in uid0.stdout"
+
+    - name: Tapa protsessid, mille binaar on kustutatud (/tmp, /dev/shm, /var/tmp)
+      ansible.builtin.shell: |
+        for p in /proc/[0-9]*; do
+          e=$(readlink "$p/exe" 2>/dev/null) || continue
+          case "$e" in
+            /tmp/*"(deleted)"|/dev/shm/*"(deleted)"|/var/tmp/*"(deleted)")
+              kill -9 "${p#/proc/}" && echo "KILLED ${p#/proc/} $e";;
+          esac
+        done
+      register: ghost
+      changed_when: "'KILLED' in ghost.stdout"
+
+- name: Sulge volitamata port 4444
+  hosts: all:!iot-sensor-1
+  gather_facts: false
+  tasks:
+    - name: Tapa protsess, mis kuulab porti 4444
+      ansible.builtin.shell: |
+        for pid in $(ss -ltnpH 'sport = :4444' | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u); do
+          kill -9 "$pid" && echo "KILLED $pid"
+        done
+      register: port4444
+      changed_when: "'KILLED' in port4444.stdout"
+
+- name: Leia uusim ws-fin-01 varukoopia backup-vaultist
+  hosts: backup-vault
+  gather_facts: false
+  tasks:
+    - name: Leia uusim .enc fail
+      ansible.builtin.shell: ls -1t /backup/ws-fin-01/*.enc | head -n 1
+      register: latest
+      changed_when: false
+
+    - name: Jäta faili nimi meelde
+      ansible.builtin.set_fact:
+        rest_file: "{{ latest.stdout | trim | basename }}"
+
+    - name: Kontrolli SHA-256 vaultis
+      ansible.builtin.command:
+        cmd: "sha256sum -c {{ rest_file }}.sha256"
+        chdir: /backup/ws-fin-01
+      changed_when: false
+
+    - name: Too fail hq-controllerisse
+      ansible.builtin.fetch:
+        src: "/backup/ws-fin-01/{{ item }}"
+        dest: /tmp/restore/
+        flat: true
+      loop:
+        - "{{ rest_file }}"
+        - "{{ rest_file }}.sha256"
+
+- name: Taasta ws-fin-01 raamatupidamisfailid
+  hosts: ws-fin-01
+  gather_facts: false
+  vars:
+    rest_file: "{{ hostvars['backup-vault'].rest_file }}"
+    bkp_pass: "{{ lookup('file', '/ansible/.backup_pass') | trim }}"
+  tasks:
+    - name: Loo ajutine kataloog
+      ansible.builtin.file:
+        path: /tmp/restore
+        state: directory
+        mode: "0700"
+
+    - name: Kopeeri krüpteeritud varukoopia
+      ansible.builtin.copy:
+        src: "/tmp/restore/{{ item }}"
+        dest: /tmp/restore/
+        mode: "0600"
+      loop:
+        - "{{ rest_file }}"
+        - "{{ rest_file }}.sha256"
+
+    - name: Kontrolli SHA-256 enne dekrüpteerimist
+      ansible.builtin.command:
+        cmd: "sha256sum -c {{ rest_file }}.sha256"
+        chdir: /tmp/restore
+      changed_when: false
+
+    - name: Dekrüpteeri AES-256
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - enc
+          - -d
+          - -aes-256-cbc
+          - -pbkdf2
+          - -in
+          - "/tmp/restore/{{ rest_file }}"
+          - -out
+          - /tmp/restore/restore.tar.gz
+          - -pass
+          - env:BKP_PASS
+      environment:
+        BKP_PASS: "{{ bkp_pass }}"
+      no_log: true
+      changed_when: true
+
+    - name: Paki failid algsesse kohta
+      ansible.builtin.command: tar xzf /tmp/restore/restore.tar.gz -C /
+      changed_when: true
+
+    - name: Kustuta ajutised failid
+      ansible.builtin.file:
+        path: /tmp/restore
+        state: absent
+
+    - name: Kontrolli taastatud faile
+      ansible.builtin.command: ls -l /home/raamatupidaja/Raamatupidamine_2026
+      register: restored
+      changed_when: false
+
+    - name: Näita taastatud faile
+      ansible.builtin.debug:
+        var: restored.stdout_lines
+
+- name: Puhasta hq-controlleri ajutised failid
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Kustuta /tmp/restore
+      ansible.builtin.file:
+        path: /tmp/restore
+        state: absent
