@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+# Ansible haldab seda faili (05_fim.yml). Ära muuda käsitsi.
+# Režiimid: baseline | check
+import json, shutil, subprocess, sys, datetime, socket, time, pathlib
+
+MODE = sys.argv[1] if len(sys.argv) > 1 else "check"
+HOST = socket.gethostname()
+ZONE = "{{ fim_zone }}"
+BASE = pathlib.Path("{{ fim_base_dir }}")
+BASELINE = BASE / "baseline.json"
+SNAP = BASE / "snapshots"
+QUAR = BASE / "quarantine"
+LOG = pathlib.Path("{{ fim_log_dir }}") / "fim.log"
+STATIC_FILES = {{ fim_static_files | to_json }}
+STATIC_DIRS = {{ fim_static_dirs | to_json }}
+ACCOUNTING_DIRS = {{ fim_accounting_dirs | to_json }}
+USER_PATTERNS = {{ fim_user_patterns | to_json }}
+RESTORABLE = {{ fim_restorable | to_json }}
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def q(s):
+    return "'" + s.replace("'", "''") + "'"
+
+
+def osq(sql):
+    r = subprocess.run(["osqueryi", "--json", sql],
+                       capture_output=True, text=True, timeout=300)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip() or "osqueryi ebaõnnestus")
+    return json.loads(r.stdout or "[]")
+
+
+def emit(event, path, action, **extra):
+    rec = {"ts": now(), "host": HOST, "zone": ZONE, "event": event,
+           "path": path, "action": action, **extra}
+    LOG.parent.mkdir(parents=True, exist_ok=True)
+    with LOG.open("a") as f:
+        f.write(json.dumps(rec) + "\n")
+    print(json.dumps(rec))
+
+
+def conditions():
+    c = [f"f.path = {q(p)}" for p in STATIC_FILES]
+    c += [f"f.directory = {q(d)}" for d in STATIC_DIRS]
+    c += [f"f.path LIKE {q(a.rstrip('/') + '/%%')}" for a in ACCOUNTING_DIRS]
+    c += [f"f.path LIKE {q(p)}" for p in USER_PATTERNS]
+    return c
+
+
+def scan():
+    files = {}
+    for cond in conditions():
+        sql = ("SELECT f.path, f.size, h.sha256 FROM file f "
+               "JOIN hash h ON h.path = f.path "
+               f"WHERE ({cond}) AND f.type = 'regular'")
+        for row in osq(sql):
+            files[row["path"]] = {"sha256": row["sha256"], "size": int(row["size"])}
+    return files
+
+
+def is_restorable(path):
+    return any(path == p or path.startswith(p.rstrip('/') + '/') for p in RESTORABLE)
+
+
+def snap_path(path):
+    return SNAP / path.lstrip("/")
+
+
+def validate(path, tmp):
+    if path.startswith("/etc/sudoers"):
+        cmd = ["visudo", "-cf", tmp]
+    elif path == "/etc/ssh/sshd_config":
+        cmd = ["sshd", "-t", "-f", tmp]
+    else:
+        return True
+    return subprocess.run(cmd, capture_output=True).returncode == 0
+
+
+def restore(path):
+    src = snap_path(path)
+    if not src.exists():
+        return False
+    tmp = BASE / "restore.tmp"
+    shutil.copy2(src, tmp)
+    if not validate(path, str(tmp)):
+        tmp.unlink(missing_ok=True)
+        return False
+    shutil.copy2(tmp, path)
+    tmp.unlink(missing_ok=True)
+    return True
+
+
+def quarantine(path):
+    QUAR.mkdir(parents=True, exist_ok=True)
+    dst = QUAR / (path.strip("/").replace("/", "_") + "." + str(int(time.time())))
+    shutil.move(path, dst)
+
+
+def make_baseline():
+    data = scan()
+    BASE.mkdir(parents=True, exist_ok=True)
+    for path in data:
+        if is_restorable(path):
+            dst = snap_path(path)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, dst)
+    BASELINE.write_text(json.dumps(
+        {"created": now(), "host": HOST, "zone": ZONE, "files": data}, indent=2))
+    emit("BASELINE", None, "OK", files=len(data))
+    return 0
+
+
+def check():
+    if not BASELINE.exists():
+        emit("ERROR", None, "ALERT", reason="baseline puudub")
+        return 1
+    base = json.loads(BASELINE.read_text())["files"]
+    cur = scan()
+    unresolved = 0
+    for path in sorted(set(base) | set(cur)):
+        old, new = base.get(path), cur.get(path)
+        if old and new and old["sha256"] == new["sha256"]:
+            continue
+        if old is None:
+            event = "CREATED"
+        elif new is None:
+            event = "DELETED"
+        else:
+            event = "MODIFIED"
+        action = "ALERT"
+        if is_restorable(path):
+            if event == "CREATED":
+                quarantine(path)
+                action = "QUARANTINED"
+            elif restore(path):
+                action = "RESTORED"
+        if action == "ALERT":
+            unresolved += 1
+        emit(event, path, action,
+             old_sha256=old["sha256"] if old else None,
+             new_sha256=new["sha256"] if new else None)
+    emit("SUMMARY", None, "OK" if unresolved == 0 else "ALERT", unresolved=unresolved)
+    return 2 if unresolved else 0
+
+
+if __name__ == "__main__":
+    if MODE == "baseline":
+        sys.exit(make_baseline())
+    elif MODE == "check":
+        sys.exit(check())
+    else:
+        sys.exit("kasutus: fim_scan.py baseline|check")

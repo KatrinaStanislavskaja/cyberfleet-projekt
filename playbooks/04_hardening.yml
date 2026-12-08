@@ -1,0 +1,133 @@
+# paigalda ansible kollektsioon
+# ansible-galaxy collection install ansible.posix
+
+---
+- name: Baasi karastamine (hardening) kõigile konteineritele
+  hosts: workstations:servers:kiosks:vault:iot
+  become: true
+  gather_facts: true
+
+  vars:
+    # Muuda true-ks alles pärast seda, kui SSH-võtmed on kõigis konteinerites töötavad
+    hardening_disable_password_auth: false
+
+    hardening_ssh_settings:
+      PermitRootLogin: "no"
+      PermitEmptyPasswords: "no"
+      MaxAuthTries: "3"
+      LoginGraceTime: "30"
+      X11Forwarding: "no"
+      AllowTcpForwarding: "no"
+      ClientAliveInterval: "300"
+      ClientAliveCountMax: "2"
+      Banner: "/etc/issue.net"
+
+    hardening_ssh_effective: "{{ hardening_ssh_settings | combine({'PasswordAuthentication': 'no'} if hardening_disable_password_auth else {}) }}"
+
+    hardening_file_modes:
+      - { path: /etc/shadow, mode: "0640" }
+      - { path: /etc/gshadow, mode: "0640" }
+      - { path: /etc/ssh/sshd_config, mode: "0600" }
+      - { path: /root, mode: "0700" }
+
+    hardening_sysctl:
+      net.ipv4.conf.all.accept_redirects: "0"
+      net.ipv4.conf.all.send_redirects: "0"
+      net.ipv4.conf.all.accept_source_route: "0"
+      net.ipv4.icmp_echo_ignore_broadcasts: "1"
+
+  tasks:
+    - name: Lukustumise kaitse - kontrolli, et Ansible kasutab SSH-võtit
+      ansible.builtin.assert:
+        that:
+          - not hardening_disable_password_auth or ansible_ssh_private_key_file is defined
+        fail_msg: "Parooliga sisselogimist ei tohi keelata enne, kui SSH-võti on seadistatud."
+
+    - name: SSH - karastuse seaded sshd_config faili
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: "^#?\\s*{{ item.key }}\\s"
+        line: "{{ item.key }} {{ item.value }}"
+        validate: "/usr/sbin/sshd -t -f %s"
+      loop: "{{ hardening_ssh_effective | dict2items }}"
+      notify: Taaslae sshd
+
+    - name: SSH - sisselogimisbanner
+      ansible.builtin.copy:
+        dest: /etc/issue.net
+        mode: "0644"
+        content: |
+          Seade on kasutamiseks volitatud ainult ettevõtte töötajatele.
+          Kõik tegevused logitakse.
+
+    - name: Kontrolli, kas /etc/login.defs on olemas (Alpine seda vaikimisi ei sisalda)
+      ansible.builtin.stat:
+        path: /etc/login.defs
+      register: login_defs_stat
+
+    - name: login.defs - umask ja parooli eluiga
+      ansible.builtin.lineinfile:
+        path: /etc/login.defs
+        regexp: "^#?\\s*{{ item.key }}\\s"
+        line: "{{ item.key }}\t{{ item.value }}"
+      loop:
+        - { key: UMASK, value: "027" }
+        - { key: PASS_MAX_DAYS, value: "90" }
+        - { key: PASS_MIN_DAYS, value: "1" }
+        - { key: PASS_WARN_AGE, value: "14" }
+      when: login_defs_stat.stat.exists
+
+    - name: Kontrolli, kas sudo on paigaldatud (Alpine konteineris seda pole)
+      ansible.builtin.stat:
+        path: /etc/sudoers.d
+      register: sudoers_stat
+
+    - name: sudo - auditeerimine ja PTY nõue
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/00-hardening
+        mode: "0440"
+        validate: "/usr/sbin/visudo -cf %s"
+        content: |
+          Defaults use_pty
+          Defaults logfile="/var/log/sudo.log"
+          Defaults timestamp_timeout=5
+      when: sudoers_stat.stat.exists
+
+    - name: Kernel parameetrid (konteinerites on osa neist kirjutuskaitsega)
+      ansible.posix.sysctl:
+        name: "{{ item.key }}"
+        value: "{{ item.value }}"
+        state: present
+        sysctl_set: true
+      loop: "{{ hardening_sysctl | dict2items }}"
+      ignore_errors: true
+
+    - name: Failide õigused - kontrolli olemasolu
+      ansible.builtin.stat:
+        path: "{{ item.path }}"
+      loop: "{{ hardening_file_modes }}"
+      register: hardening_stat
+
+    - name: Failide õigused - rakenda õigused olemasolevatele failidele
+      ansible.builtin.file:
+        path: "{{ item.item.path }}"
+        mode: "{{ item.item.mode }}"
+      loop: "{{ hardening_stat.results }}"
+      when: item.stat.exists
+
+    - name: Kontroll - sshd efektiivne konfiguratsioon
+      ansible.builtin.command: sshd -T
+      register: sshd_effective
+      changed_when: false
+      failed_when: "'permitrootlogin no' not in sshd_effective.stdout"
+
+  handlers:
+    - name: Taaslae sshd
+      ansible.builtin.shell: "kill -HUP $(cat /run/sshd.pid 2>/dev/null || cat /var/run/sshd.pid 2>/dev/null) 2>/dev/null || true"
+      changed_when: false
+
+#ansible-playbook -i hosts.ini 04_hardening.yml --check --diff
+#ansible-playbook -i hosts.ini 04_hardening.yml
+#docker compose exec ws-dev-01 sshd -T | grep -E 'permitrootlogin|maxauthtries|banner'
+#docker compose exec -u arendaja ws-dev-01 sudo -n true && echo "sudo OK"
+#docker compose exec kiosk-lobby sh -c 'grep kiosk /etc/passwd'

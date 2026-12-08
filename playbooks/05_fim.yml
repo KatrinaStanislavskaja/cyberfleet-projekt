@@ -1,0 +1,147 @@
+---
+# 05_fim.yml - File Integrity Monitoring (Osquery, osqueryi --json)
+#
+# Baseline (esmakordne, tehakse automaatselt kui baseline puudub):
+#   ansible-playbook -i hosts.ini 05_fim.yml
+# Sunnitud uus baseline (pärast heaks kiidetud muudatust):
+#   ansible-playbook -i hosts.ini 05_fim.yml -e fim_rebaseline=true
+# Drift-kontroll ja isetervendus:
+#   ansible-playbook -i hosts.ini 05_fim.yml --tags fim_check
+
+- name: File Integrity Monitoring (Osquery)
+  hosts: workstations:servers:kiosks:vault
+  become: true
+  gather_facts: false
+
+  vars:
+    fim_base_dir: /var/lib/fim
+    fim_snapshot_dir: /var/lib/fim/snapshots
+    fim_baseline: /var/lib/fim/baseline.json
+    fim_log_dir: /var/log/fim
+
+    # Täpsed failid (SHA-256 + suurus)
+    fim_static_files:
+      - /etc/passwd
+      - /etc/shadow
+      - /etc/group
+      - /etc/gshadow
+      - /etc/sudoers
+      - /etc/ssh/sshd_config
+
+    # Kataloogid (ainult otsesed failid; ilma lõpupaksuta)
+    fim_static_dirs:
+      - /etc/sudoers.d
+      - /etc/ssh
+      - /etc/cron.d
+      - /usr/local/bin
+
+    # Kasutajate dotfailid (LIKE-muster, % = ühe või mitme taseme vildikas)
+    fim_user_patterns:
+      - /home/%/.bashrc
+      - /home/%/.gitconfig
+      - /home/%/.profile
+      - /root/.bashrc
+      - /root/.gitconfig
+      - /root/.profile
+
+    # Rekursiivselt jälgitavad raamatupidamiskataloogid
+    fim_accounting_dirs:
+      - /srv/accounting
+      - /home/accountant
+
+    # Failid ja kataloogid, mida isetervendus automaatselt taastab või karantiini paneb.
+    # Shadow, passwd ja group on ainult hoiatuse all, sest nende muutused on tavaliselt legitiimsed.
+    fim_restorable:
+      - /etc/sudoers
+      - /etc/sudoers.d
+      - /etc/ssh/sshd_config
+      - /etc/cron.d
+      - /usr/local/bin
+
+  tasks:
+    - name: Tuleta võrgutsoon Ansible grupi nimest
+      ansible.builtin.set_fact:
+        # Kohanda vastavalt tegelikule topoloogiale (mgmt_net / corp_net / dmz_iot)
+        fim_zone: "{{ 'mgmt' if 'vault' in group_names else 'corp' }}"
+      tags: [always]
+
+    - name: Kontrolli, et osqueryi on paigaldatud (playbook 01)
+      ansible.builtin.command: osqueryi --version
+      changed_when: false
+
+    - name: Loo FIM kataloogid
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: "{{ fim_base_dir }}", mode: "0700" }
+        - { path: "{{ fim_snapshot_dir }}", mode: "0700" }
+        - { path: "{{ fim_log_dir }}", mode: "0750" }
+
+     - name: Paigalda FIM skanner
+      ansible.builtin.template:
+        src: templates/fim_scan.py.j2
+        dest: /usr/local/sbin/fim_scan.py
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Kontrolli, kas baseline on olemas
+      ansible.builtin.stat:
+        path: "{{ fim_baseline }}"
+      register: fim_baseline_stat
+
+    - name: Loo FIM baseline (esmakordselt või sunnitult)
+      ansible.builtin.command: /usr/local/sbin/fim_scan.py baseline
+      when: not fim_baseline_stat.stat.exists or (fim_rebaseline | default(false) | bool)
+      changed_when: true
+
+    - name: Käivita FIM drift-kontroll ja isetervendus
+      ansible.builtin.command: /usr/local/sbin/fim_scan.py check
+      register: fim_result
+      failed_when: fim_result.rc not in [0, 2]
+      changed_when: "'RESTORED' in fim_result.stdout or 'QUARANTINED' in fim_result.stdout"
+      tags: [fim_check, never]
+
+    - name: Hoiatus lahendamata FIM muudatuste kohta
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: lahendamata FIM muudatusi, vt /var/log/fim/fim.log"
+      when: fim_result is defined and fim_result.rc == 2
+      tags: [fim_check, never]
+
+    - name: Seire - käivitamata binaarid (on_disk = 0)
+      ansible.builtin.command: >
+        osqueryi --json "SELECT pid, name, path FROM processes WHERE on_disk = 0;"
+      register: fim_ghost_procs
+      changed_when: false
+      tags: [fim_check, never]
+
+    - name: Seire - UID 0 kontod
+      ansible.builtin.command: >
+        osqueryi --json "SELECT username, uid FROM users WHERE uid = 0;"
+      register: fim_uid0
+      changed_when: false
+      tags: [fim_check, never]
+
+    - name: Hinda seire tulemusi
+      ansible.builtin.set_fact:
+        fim_ghost_list: "{{ fim_ghost_procs.stdout | from_json }}"
+        fim_extra_root: "{{ (fim_uid0.stdout | from_json) | selectattr('username', 'ne', 'root') | list }}"
+      tags: [fim_check, never]
+
+    - name: Hoiatus käivitamata protsesside kohta
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: {{ fim_ghost_list | length }} protsessi käivitatud ilma kettal oleva binaarita"
+      when: fim_ghost_list | length > 0
+      tags: [fim_check, never]
+
+    - name: Hoiatus lisakontode kohta UID 0
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: UID 0 konto, mis pole root: {{ fim_extra_root | map(attribute='username') | list }}"
+      when: fim_extra_root | length > 0
+      tags: [fim_check, never]
+
+      

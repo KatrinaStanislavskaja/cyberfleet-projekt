@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="60">
+<title>CyberFleet CMDB</title>
+<style>
+body { font-family: sans-serif; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border: 1px solid #ccc; padding: 4px 8px; font-size: 14px; }
+th { background: #eee; }
+</style>
+</head>
+<body>
+<h1>CyberFleet CMDB ja turvaseire</h1>
+<p>Viimati uuendatud: {{ ansible_date_time.iso8601 | default('n/a') }}</p>
+<table>
+<tr><th>Hostname</th><th>Tsoon</th><th>IP-aadressid</th><th>OS</th><th>Kernel</th><th>CPU</th><th>RAM (MB)</th><th>Paketid</th><th>Sisselogimisega kasutajad</th><th>Avatud pordid</th></tr>
+{% for h in groups['all'] %}
+{% set c = hostvars[h].cmdb %}
+{% if c.sysinfo is defined %}
+<tr>
+<td>{{ h }}</td>
+<td>{{ c.zone }}</td>
+<td>{% for i in c.ips %}{{ i.address }} {% endfor %}</td>
+<td>{{ c.os[0].name }} {{ c.os[0].version }}</td>
+<td>{{ c.kernel[0].version }}</td>
+<td>{{ c.sysinfo[0].cpu_brand }}</td>
+<td>{{ ((c.sysinfo[0].physical_memory | int) / 1048576) | round | int }}</td>
+<td>{{ c.pkgs[0].pkgs }}</td>
+<td>{% for u in c.users %}{{ u.username }} ({{ u.shell }}){% if not loop.last %}, {% endif %}{% endfor %}</td>
+<td>{% for p in c.ports %}{{ p.port }}/{{ p.process }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+</tr>
+{% endif %}
+{% endfor %}
+</table>
+</body>
+</html>

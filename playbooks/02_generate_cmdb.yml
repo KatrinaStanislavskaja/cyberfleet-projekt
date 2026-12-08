@@ -1,0 +1,51 @@
+---
+- name: Osquery andmete kogumine igalt masinalt
+  hosts: all:!iot-sensor-1
+  become: true
+  vars:
+    pkgs_query: "{{ 'SELECT COUNT(*) AS pkgs FROM rpm_packages;' if ansible_os_family == 'RedHat' else 'SELECT COUNT(*) AS pkgs FROM deb_packages;' }}"
+    osq_queries:
+      sysinfo: "SELECT hostname, cpu_brand, physical_memory FROM system_info;"
+      os: "SELECT name, version FROM os_version;"
+      kernel: "SELECT version FROM kernel_info;"
+      ips: "SELECT address FROM interface_addresses WHERE address NOT LIKE '127.%' AND address NOT LIKE 'fe80%' AND address != '::1';"
+      users: "SELECT username, shell FROM users WHERE shell NOT LIKE '%nologin%' AND shell NOT LIKE '%false%';"
+      ports: "SELECT lp.port, lp.address, p.name AS process FROM listening_ports lp JOIN processes p ON lp.pid = p.pid WHERE lp.port > 0;"
+      pkgs: "{{ pkgs_query }}"
+  tasks:
+    - name: Käivita osquery päringud
+      ansible.builtin.command: osqueryi --ephemeral --json "{{ item.value }}"
+      loop: "{{ osq_queries | dict2items }}"
+      register: osq_out
+      changed_when: false
+
+    - name: Koonda tulemused masina kohta
+      ansible.builtin.set_fact:
+        cmdb: >-
+          {{ dict(osq_queries.keys() | zip(osq_out.results | map(attribute='stdout') | map('from_json'))) | combine({
+            'zone': 'dmz_iot' if ('kiosks' in group_names or 'iot' in group_names) else ('mgmt_net' if 'vault' in group_names else 'corp_net')
+          }) }}
+
+- name: Sensori logi (Alpine, ilma Osquery-ta)
+  hosts: iot-sensor-1
+  gather_facts: false
+  tasks:
+    - name: Loe viimane näit
+      ansible.builtin.raw: tail -n 1 /var/log/sensor.log
+      register: sensor_last
+
+    - name: Salvesta sensori andmed
+      ansible.builtin.set_fact:
+        cmdb:
+          zone: dmz_iot
+          last_reading: "{{ sensor_last.stdout | trim }}"
+
+- name: CMDB HTML genereerimine hq-controlleris
+  hosts: localhost
+  connection: local
+  tasks:
+    - name: Renderda armatuurlaud
+      ansible.builtin.template:
+        src: templates/cmdb.html.j2
+        dest: /var/www/html/index.html
+        mode: "0644"
