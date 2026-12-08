@@ -1,39 +1,59 @@
 ---
-- name: Osquery paigaldus Debian/Ubuntu sõlmedele
-  hosts: workstations:kiosks:vault:iot:!iot-sensor-1
+# 01_deploy_agents.yml - Osquery paigaldus Debian/Ubuntu ja Rocky hostidele
+# iot-sensor-1 (Alpine) on välja jäetud.
+
+- name: Osquery paigaldus Debian/Ubuntu hostidele
+  hosts: workstations:kiosks:iot:vault
   become: true
+  gather_facts: false
+
   tasks:
-    - name: Eeltingimused (gnupg, python3-apt, curl)
-      ansible.builtin.raw: apt-get update && apt-get install -y gnupg python3-apt curl
+    - name: Bootstrap - paigalda eeltingimused (raw, enne Ansible'i faktide kogumist)
+      ansible.builtin.raw: >-
+        apt-get update -qq &&
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq gnupg python3-apt ca-certificates curl
+      changed_when: false
 
-    - name: Laadi alla Osquery avalik võti
-      ansible.builtin.get_url:
-        url: https://pkg.osquery.io/deb/pubkeys.txt
-        dest: /tmp/osquery.asc
-        mode: "0644"
+    - name: Tuvasta arhitektuur
+      ansible.builtin.raw: dpkg --print-architecture
+      register: osq_arch
+      changed_when: false
 
-    - name: Konverteeri võti GPG-vormingusse
-      ansible.builtin.shell: gpg --dearmor < /tmp/osquery.asc > /usr/share/keyrings/osquery.gpg
+    - name: Lisa Osquery GPG võti
+      ansible.builtin.shell: >
+        curl -fsSL https://pkg.osquery.io/deb/pubkey.gpg |
+        gpg --dearmor -o /usr/share/keyrings/osquery.gpg
       args:
         creates: /usr/share/keyrings/osquery.gpg
 
-    - name: Lisa Osquery APT repo
+    - name: Lisa Osquery apt repo
       ansible.builtin.apt_repository:
-        repo: "deb [arch=amd64 signed-by=/usr/share/keyrings/osquery.gpg] https://pkg.osquery.io/deb deb main"
+        repo: "deb [arch={{ osq_arch.stdout | trim }} signed-by=/usr/share/keyrings/osquery.gpg] https://pkg.osquery.io/deb deb main"
         filename: osquery
         state: present
 
     - name: Paigalda osquery
       ansible.builtin.apt:
         name: osquery
-        update_cache: true
         state: present
+        update_cache: true
 
-- name: Osquery paigaldus Rocky Linux sõlmedele
+    - name: Kontrolli osqueryi versiooni
+      ansible.builtin.command: osqueryi --version
+      register: osq_ver
+      changed_when: false
+
+- name: Osquery paigaldus Rocky Linux hostidele
   hosts: servers
   become: true
+
   tasks:
-    - name: Lisa Osquery DNF repo
+    - name: Lisa Osquery RPM GPG võti
+      ansible.builtin.rpm_key:
+        key: https://pkg.osquery.io/rpm/GPG
+        state: present
+
+    - name: Lisa Osquery yum repo
       ansible.builtin.get_url:
         url: https://pkg.osquery.io/rpm/osquery-s3-rpm.repo
         dest: /etc/yum.repos.d/osquery-s3-rpm.repo
@@ -44,6 +64,7 @@
         name: osquery
         state: present
 
-# kaivitamine
-#ansible-playbook -i hosts.ini playbooks/01_deploy_agents.yml
-#ansible workstations:kiosks:vault:servers:iot:!iot-sensor-1 -i hosts.ini -m command -a "osqueryi --version"
+    - name: Kontrolli osqueryi versiooni
+      ansible.builtin.command: osqueryi --version
+      register: osq_ver
+      changed_when: false
