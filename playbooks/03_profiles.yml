@@ -1,113 +1,196 @@
 ---
+# 03_profiles.yml - kasutajaprofiilid: arendaja, raamatupidaja, kiosk
+
 - name: Arendaja profiil (ws-dev-01)
   hosts: ws-dev-01
   become: true
+  gather_facts: true
+
+  vars:
+    dev_user: developer
+    dev_home: "/home/developer"
+
   tasks:
+    - name: Loo grupp developers
+      ansible.builtin.group:
+        name: developers
+        state: present
+
+    - name: Loo arendaja kasutaja
+      ansible.builtin.user:
+        name: "{{ dev_user }}"
+        group: developers
+        shell: /bin/bash
+        create_home: true
+        password: "!"
+
     - name: Paigalda arendustööriistad
       ansible.builtin.apt:
-        name: [git, python3, vim, htop, sudo]
+        name: [git, make, curl, python3-pip, vim, htop]
         state: present
         update_cache: true
 
-    - name: Loo kasutaja arendaja
-      ansible.builtin.user:
-        name: arendaja
-        shell: /bin/bash
-        groups: sudo
-        append: true
-        create_home: true
-
-    - name: Kopeeri .bashrc
-      ansible.builtin.copy:
-        src: ../profiles/dev/.bashrc
-        dest: /home/arendaja/.bashrc
-        owner: arendaja
-        group: arendaja
+    - name: Arendaja .bashrc aliased
+      ansible.builtin.blockinfile:
+        path: "{{ dev_home }}/.bashrc"
+        create: true
+        owner: "{{ dev_user }}"
+        group: developers
         mode: "0644"
+        marker: "# {mark} CYBERFLEET DEV ALIASES"
+        block: |
+          alias ll='ls -alF'
+          alias gs='git status'
+          alias gl='git log --oneline --graph'
+          alias py='python3'
 
-    - name: Kopeeri .gitconfig
+    - name: Arendaja .gitconfig
       ansible.builtin.copy:
-        src: ../profiles/dev/.gitconfig
-        dest: /home/arendaja/.gitconfig
-        owner: arendaja
-        group: arendaja
+        dest: "{{ dev_home }}/.gitconfig"
+        owner: "{{ dev_user }}"
+        group: developers
         mode: "0644"
+        content: |
+          [user]
+              name = Developer
+              email = developer@nordictech.ee
+          [init]
+              defaultBranch = main
+          [core]
+              editor = vim
+
+    - name: Anna sudo õigus (sudoers.d, valideeritud)
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/developer
+        owner: root
+        group: root
+        mode: "0440"
+        content: "{{ dev_user }} ALL=(ALL) NOPASSWD: ALL\n"
+        validate: "visudo -cf %s"
 
 - name: Raamatupidaja profiil (ws-fin-01)
   hosts: ws-fin-01
   become: true
+  gather_facts: false
+
+  vars:
+    acc_user: accountant
+    acc_home: "/home/accountant"
+    acc_dir: "/home/accountant/Raamatupidamine_2026"
+
   tasks:
-    - name: Loo kasutaja raamatupidaja ilma sudo õiguseta
+    - name: Loo grupp accountants
+      ansible.builtin.group:
+        name: accountants
+        state: present
+
+    - name: Loo raamatupidaja kasutaja (ainult oma grupp, ilma sudo-ta)
       ansible.builtin.user:
-        name: raamatupidaja
+        name: "{{ acc_user }}"
+        group: accountants
+        groups: []
+        append: false
         shell: /bin/bash
         create_home: true
-        groups: []
+        password: "!"
 
     - name: Eemalda sudo õigused, kui need on olemas
-      ansible.builtin.shell: gpasswd -d raamatupidaja sudo || true
-      changed_when: false
-
-    - name: Loo raamatupidamise kaust
       ansible.builtin.file:
-        path: /home/raamatupidaja/Raamatupidamine_2026
+        path: /etc/sudoers.d/accountant
+        state: absent
+
+    - name: Kodukataloog 0700 (teised kasutajad ei näe)
+      ansible.builtin.file:
+        path: "{{ acc_home }}"
         state: directory
-        owner: raamatupidaja
-        group: raamatupidaja
+        owner: "{{ acc_user }}"
+        group: accountants
         mode: "0700"
 
-    - name: Seadista umask
-      ansible.builtin.copy:
-        src: ../profiles/fin/.bashrc
-        dest: /home/raamatupidaja/.bashrc
-        owner: raamatupidaja
-        group: raamatupidaja
-        mode: "0644"
+    - name: Umask 0077 .profile ja .bashrc faili
+      ansible.builtin.blockinfile:
+        path: "{{ acc_home }}/{{ item }}"
+        create: true
+        owner: "{{ acc_user }}"
+        group: accountants
+        mode: "0600"
+        marker: "# {mark} CYBERFLEET UMASK"
+        block: "umask 0077"
+      loop: [".profile", ".bashrc"]
 
-- name: Kioski profiil (kiosk-lobby)
-  hosts: kiosks
+    - name: Raamatupidamiskaust ~/Raamatupidamine_2026
+      ansible.builtin.file:
+        path: "{{ acc_dir }}"
+        state: directory
+        owner: "{{ acc_user }}"
+        group: accountants
+        mode: "0700"
+
+- name: Kiosk profiil (kiosk-lobby)
+  hosts: kiosk-lobby
   become: true
+  gather_facts: false
+
+  vars:
+    kiosk_user: kiosk
+    kiosk_home: "/home/kiosk"
+    kiosk_bin: /usr/local/kiosk/bin
+    # Lubatud käsud määra group_vars'is või siin, nt ["date", "lpr"]
+    kiosk_allowed: []
+
   tasks:
-    - name: Loo kasutaja kiosk rbash shelliga
+    - name: Loo kiosk kasutaja (rbash, ilma sudo-ta)
       ansible.builtin.user:
-        name: kiosk
+        name: "{{ kiosk_user }}"
         shell: /bin/rbash
         create_home: true
+        groups: []
+        append: false
+        password: "!"
 
-    - name: Lukusta kodukataloog (omanik root)
+    - name: Eemalda sudo õigused, kui need on olemas
       ansible.builtin.file:
-        path: /home/kiosk
+        path: "/etc/sudoers.d/{{ kiosk_user }}"
+        state: absent
+
+    - name: Kodukataloog root-omanduses (kiosk ei saa profiili faile kustutada)
+      ansible.builtin.file:
+        path: "{{ kiosk_home }}"
         owner: root
         group: root
         mode: "0755"
 
-    - name: Kopeeri .bash_profile (kirjutuskaitstud)
+    - name: Loo kirjutuskaitstud käsukataloog
+      ansible.builtin.file:
+        path: "{{ kiosk_bin }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Lubatud käsud sümlinkidena
+      ansible.builtin.file:
+        src: "/usr/bin/{{ item }}"
+        dest: "{{ kiosk_bin }}/{{ item }}"
+        state: link
+      loop: "{{ kiosk_allowed }}"
+
+    - name: Kirjutuskaitstud .bash_profile (PATH ja HISTFILE)
       ansible.builtin.copy:
-        src: ../profiles/kiosk/.bash_profile
-        dest: /home/kiosk/.bash_profile
+        dest: "{{ kiosk_home }}/.bash_profile"
         owner: root
         group: root
         mode: "0444"
+        content: |
+          readonly PATH={{ kiosk_bin }}
+          export PATH
+          readonly HISTFILE=/dev/null
+          export HISTFILE
 
-    - name: Loo PATH kaust lubatud käskudele
-      ansible.builtin.file:
-        path: /usr/local/kiosk/bin
-        state: directory
-        mode: "0755"
-
-    - name: Lisa lubatud käsud
-      ansible.builtin.file:
-        src: "/usr/bin/{{ item }}"
-        dest: "/usr/local/kiosk/bin/{{ item }}"
-        state: link
-      loop: [ls, date, cat]
-
-    - name: Eemalda kioski kasutaja sudo õigused
-      ansible.builtin.shell: gpasswd -d kiosk sudo || true
-      changed_when: false
-
-#ansible-playbook -i hosts.ini playbooks/03_profiles.yml
-#ansible-playbook -i hosts.ini playbooks/03_profiles.yml   # teine käivitus peab näitama changed=0
-#docker exec ws-dev-01 su - arendaja -c "alias ll && echo OK"
-#docker exec ws-fin-01 su - raamatupidaja -c "umask"            # peab olema 0077
-#docker exec kiosk-lobby su kiosk -c "cd /tmp && echo CD_OK"    # ei tohi väljastada CD_OK
+    - name: .bashrc jääb tühjaks, et PATH ei oleks topelt määratud
+      ansible.builtin.copy:
+        dest: "{{ kiosk_home }}/.bashrc"
+        owner: root
+        group: root
+        mode: "0444"
+        content: "# PATH ja HISTFILE on määratud .bash_profile failis\n"
