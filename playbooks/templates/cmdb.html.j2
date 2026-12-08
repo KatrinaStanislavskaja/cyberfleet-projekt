@@ -5,21 +5,40 @@
 <meta http-equiv="refresh" content="60">
 <title>CyberFleet CMDB</title>
 <style>
-body { font-family: sans-serif; }
-table { border-collapse: collapse; width: 100%; }
-td, th { border: 1px solid #ccc; padding: 4px 8px; font-size: 14px; }
+body { font-family: sans-serif; margin: 16px; }
+table { border-collapse: collapse; width: 100%; margin-bottom: 20px; }
+td, th { border: 1px solid #ccc; padding: 4px 8px; font-size: 14px; vertical-align: top; }
 th { background: #eee; }
+.banner { padding: 10px 14px; font-weight: bold; color: #fff; margin: 10px 0; }
+.ok { background: #2e7d32; }
+.bad { background: #c62828; }
+tr.alert td { background: #ffebee; }
+.red { color: #c62828; font-weight: bold; }
+.green { color: #2e7d32; font-weight: bold; }
 </style>
 </head>
 <body>
 <h1>CyberFleet CMDB ja turvaseire</h1>
 <p>Viimati uuendatud: {{ ansible_date_time.iso8601 | default('n/a') }}</p>
-<table>
-<tr><th>Hostname</th><th>Tsoon</th><th>IP-aadressid</th><th>OS</th><th>Kernel</th><th>CPU</th><th>RAM (MB)</th><th>Paketid</th><th>Sisselogimisega kasutajad</th><th>Avatud pordid</th></tr>
+{% set ns = namespace(total=0) %}
 {% for h in groups['all'] %}
-{% set c = hostvars[h].cmdb %}
+{% set c = hostvars[h].cmdb | default({}) %}
+{% set a = c.alerts | default({}) %}
+{% set ns.total = ns.total + (a.uid0 | default([]) | length) + (a.ghost | default([]) | length) + (a.ports | default([]) | length) %}
+{% endfor %}
+{% if ns.total > 0 %}
+<div class="banner bad">TÄHELEPANU: {{ ns.total }} turvahäiret tuvastatud</div>
+{% else %}
+<div class="banner ok">Turvahäireid ei tuvastatud</div>
+{% endif %}
+<table>
+<tr><th>Hostname</th><th>Tsoon</th><th>IP-aadressid</th><th>OS</th><th>Kernel</th><th>CPU</th><th>RAM (MB)</th><th>Paketid</th><th>Sisselogimisega kasutajad</th><th>Avatud pordid</th><th>Turvahoiatused</th></tr>
+{% for h in groups['all'] %}
+{% set c = hostvars[h].cmdb | default({}) %}
 {% if c.sysinfo is defined %}
-<tr>
+{% set a = c.alerts | default({}) %}
+{% set n = (a.uid0 | default([]) | length) + (a.ghost | default([]) | length) + (a.ports | default([]) | length) %}
+<tr{% if n > 0 %} class="alert"{% endif %}>
 <td>{{ h }}</td>
 <td>{{ c.zone }}</td>
 <td>{% for i in c.ips %}{{ i.address }} {% endfor %}</td>
@@ -30,7 +49,18 @@ th { background: #eee; }
 <td>{{ c.pkgs[0].pkgs }}</td>
 <td>{% for u in c.users %}{{ u.username }} ({{ u.shell }}){% if not loop.last %}, {% endif %}{% endfor %}</td>
 <td>{% for p in c.ports %}{{ p.port }}/{{ p.process }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+<td>{% if n == 0 %}<span class="green">OK</span>{% else %}{% for u in a.uid0 %}<div class="red">UID 0 konto: {{ u.username }}</div>{% endfor %}{% for g in a.ghost %}<div class="red">Kustutatud binaariga protsess: {{ g.name }} (pid {{ g.pid }})</div>{% endfor %}{% for p in a.ports %}<div class="red">Volitamata port {{ p.port }} ({{ p.name }})</div>{% endfor %}{% endif %}</td>
 </tr>
+{% endif %}
+{% endfor %}
+</table>
+<h2>IoT-andur (Alpine, ilma Osquery-ta)</h2>
+<table>
+<tr><th>Hostname</th><th>Tsoon</th><th>Viimane näit</th></tr>
+{% for h in groups['iot'] %}
+{% set c = hostvars[h].cmdb | default({}) %}
+{% if c.last_reading is defined %}
+<tr><td>{{ h }}</td><td>{{ c.zone }}</td><td>{{ c.last_reading }}</td></tr>
 {% endif %}
 {% endfor %}
 </table>

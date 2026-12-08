@@ -19,11 +19,34 @@
       register: osq_out
       changed_when: false
 
+    - name: Turvaseire - UID 0 kontod peale root
+      ansible.builtin.command: >-
+        osqueryi --ephemeral --json "SELECT username, uid FROM users WHERE uid = 0 AND username != 'root';"
+      register: sec_uid0
+      changed_when: false
+
+    - name: Turvaseire - kustutatud binaariga protsessid
+      ansible.builtin.command: >-
+        osqueryi --ephemeral --json "SELECT pid, name, path FROM processes WHERE on_disk = 0;"
+      register: sec_ghost
+      changed_when: false
+
+    - name: Turvaseire - volitamata kuulavad pordid
+      ansible.builtin.command: >-
+        osqueryi --ephemeral --json "SELECT DISTINCT lp.port, p.name FROM listening_ports lp JOIN processes p ON lp.pid = p.pid WHERE lp.port > 0 AND lp.port != 22 AND lp.address NOT LIKE '127.%';"
+      register: sec_ports
+      changed_when: false
+
     - name: Koonda tulemused masina kohta
       ansible.builtin.set_fact:
         cmdb: >-
           {{ dict(osq_queries.keys() | zip(osq_out.results | map(attribute='stdout') | map('from_json'))) | combine({
-            'zone': 'dmz_iot' if ('kiosks' in group_names or 'iot' in group_names) else ('mgmt_net' if 'vault' in group_names else 'corp_net')
+            'zone': 'dmz_iot' if ('kiosks' in group_names or 'iot' in group_names) else ('mgmt_net' if 'vault' in group_names else 'corp_net'),
+            'alerts': {
+              'uid0': sec_uid0.stdout | from_json,
+              'ghost': sec_ghost.stdout | from_json,
+              'ports': sec_ports.stdout | from_json
+            }
           }) }}
 
 - name: Sensori logi (Alpine, ilma Osquery-ta)
