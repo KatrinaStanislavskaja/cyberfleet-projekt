@@ -37,6 +37,23 @@
       register: sec_ports
       changed_when: false
 
+    - name: Turvaseire - /proc kontroll (kustutatud binaar või kahtlane nimi)
+      ansible.builtin.shell: |
+        for p in /proc/[0-9]*; do
+          pid=${p#/proc/}
+          exe=$(readlink $p/exe 2>/dev/null)
+          name=$(cat $p/comm 2>/dev/null)
+          case "$exe" in
+            *"(deleted)"*) printf '{"pid":"%s","name":"%s"}\n' "$pid" "$name"; continue;;
+          esac
+          case "$name" in
+            *xmr*|*miner*) printf '{"pid":"%s","name":"%s"}\n' "$pid" "$name";;
+          esac
+        done
+        exit 0
+      register: sec_proc
+      changed_when: false
+
     - name: Koonda tulemused masina kohta
       ansible.builtin.set_fact:
         cmdb: >-
@@ -44,7 +61,7 @@
             'zone': 'dmz_iot' if ('kiosks' in group_names or 'iot' in group_names) else ('mgmt_net' if 'vault' in group_names else 'corp_net'),
             'alerts': {
               'uid0': sec_uid0.stdout | from_json,
-              'ghost': sec_ghost.stdout | from_json,
+              'ghost': (sec_ghost.stdout | from_json) + (sec_proc.stdout_lines | map('from_json') | list),
               'ports': sec_ports.stdout | from_json
             }
           }) }}

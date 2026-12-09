@@ -2,22 +2,31 @@
 PLAY [Eemalda volitamata UID 0 kontod ja kahtlased protsessid] *****************
 
 TASK [Eemalda UID 0 kontod, mis pole root] *************************************
+ok: [kiosk-lobby]
 ok: [ws-dev-01]
 ok: [ws-fin-01]
-ok: [kiosk-lobby]
 ok: [iot-sensor-1]
-ok: [backup-vault]
 ok: [srv-app-01]
 changed: [iot-cam-1]
+ok: [backup-vault]
 
 TASK [Tapa protsessid, mille binaar on kustutatud (/tmp, /dev/shm, /var/tmp)] ***
-ok: [iot-sensor-1]
 ok: [kiosk-lobby]
-ok: [ws-dev-01]
 ok: [ws-fin-01]
+ok: [iot-sensor-1]
+ok: [ws-dev-01]
+ok: [srv-app-01]
 ok: [iot-cam-1]
 ok: [backup-vault]
-ok: [srv-app-01]
+
+TASK [Tapa tuntud kaevur xmr_miner nime järgi (varuvariant)] *******************
+ok: [kiosk-lobby]
+ok: [ws-fin-01]
+ok: [ws-dev-01]
+ok: [iot-sensor-1]
+ok: [iot-cam-1]
+ok: [backup-vault]
+changed: [srv-app-01]
 
 PLAY [Sulge volitamata port 4444] **********************************************
 
@@ -41,8 +50,8 @@ TASK [Kontrolli SHA-256 vaultis] ***********************************************
 ok: [backup-vault]
 
 TASK [Too fail hq-controllerisse] **********************************************
-changed: [backup-vault] => (item=ws-fin-01_2026-12-08_210318.enc)
-changed: [backup-vault] => (item=ws-fin-01_2026-12-08_210318.enc.sha256)
+changed: [backup-vault] => (item=ws-fin-01_2026-12-09_115040.enc)
+changed: [backup-vault] => (item=ws-fin-01_2026-12-09_115040.enc.sha256)
 
 PLAY [Taasta ws-fin-01 raamatupidamisfailid] ***********************************
 
@@ -50,8 +59,8 @@ TASK [Loo ajutine kataloog] ****************************************************
 changed: [ws-fin-01]
 
 TASK [Kopeeri krüpteeritud varukoopia] *****************************************
-changed: [ws-fin-01] => (item=ws-fin-01_2026-12-08_210318.enc)
-changed: [ws-fin-01] => (item=ws-fin-01_2026-12-08_210318.enc.sha256)
+changed: [ws-fin-01] => (item=ws-fin-01_2026-12-09_115040.enc)
+changed: [ws-fin-01] => (item=ws-fin-01_2026-12-09_115040.enc.sha256)
 
 TASK [Kontrolli SHA-256 enne dekrüpteerimist] **********************************
 ok: [ws-fin-01]
@@ -72,8 +81,8 @@ TASK [Näita taastatud faile] **************************************************
 ok: [ws-fin-01] => {
     "restored.stdout_lines": [
         "total 8",
-        "-rw-r--r-- 1 raamatupidaja raamatupidajad 19 Dec  8 21:03 arve001.txt",
-        "-rw-r--r-- 1 raamatupidaja raamatupidajad 17 Dec  8 21:03 palgad.txt"
+        "-rw-r--r-- 1 raamatupidaja raamatupidajad 19 Dec  9 11:50 arve001.txt",
+        "-rw-r--r-- 1 raamatupidaja raamatupidajad 17 Dec  9 11:50 palgad.txt"
     ]
 }
 
@@ -83,12 +92,12 @@ TASK [Kustuta /tmp/restore] ****************************************************
 changed: [localhost]
 
 PLAY RECAP *********************************************************************
-backup-vault               : ok=7    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
-iot-cam-1                  : ok=3    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
-iot-sensor-1               : ok=2    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
-kiosk-lobby                : ok=3    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+backup-vault               : ok=8    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+iot-cam-1                  : ok=4    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+iot-sensor-1               : ok=3    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+kiosk-lobby                : ok=4    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
 localhost                  : ok=1    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
-srv-app-01                 : ok=3    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
-ws-dev-01                  : ok=3    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
-ws-fin-01                  : ok=11   changed=5    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+srv-app-01                 : ok=4    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+ws-dev-01                  : ok=4    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
+ws-fin-01                  : ok=12   changed=5    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   
 
