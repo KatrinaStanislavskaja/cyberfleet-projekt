@@ -78,3 +78,25 @@ kiosk-lobby: VOLITAMATA PORT 4444 (python3)
 arve001.txt
 palgad.txt
 ```
+## 7. Taaste kinnitus
+
+`07_incident_response.yml` lõppes ilma vigadata: kõigil hostidel `failed=0` ja `unreachable=0`. Muudatused tehti ainult seal, kus intsident toimus:
+
+| Host | Muudatus |
+|---|---|
+| iot-cam-1 | `shadow_admin` konto eemaldatud |
+| srv-app-01 | `xmr_miner` protsess tapetud |
+| kiosk-lobby | port 4444 protsess tapetud |
+| ws-fin-01 | raamatupidamisfailid taastatud varukoopiast (`changed=5`) |
+
+Pärast taastet käivitati `05_security_audit.yml` ja `02_generate_cmdb.yml`. CMDB armatuurlaud (`http://localhost:8080`) näitas rohelist teadet "Turvahäireid ei tuvastatud".
+
+Taastamise kestus: <täida: mm:ss>. Nõue on 5 minutit.
+
+## 8. Õppetunnid
+
+- Üldine kustutatud binaariga protsesside otsing ei leidnud `xmr_miner` protsessi. Selle tappis nimepõhine varuvariant. Parendus: uurida, miks üldine otsing eksis, ja muuta mustrit.
+- Varukoopia (`ws-fin-01_2026-12-09_115040.enc`) taastab ainult andmed selle hetkeni. Hilisemad muudatused jäävad taastamata. Parendus: varundada tihedamini või enne ohtlikke muudatusi.
+- Varukoopiate krüpteerimisvõti `.backup_pass` ei ole Gitis. Ilma selleta ei saa varukoopiaid dekrüpteerida, seega tuleb seda hoida eraldi turvalises kohas.
+- SSH võtmed asuvad konteinerites. Pärast konteinerite uuesti loomist tuleb käivitada `setup_keys.sh`.
+- Isetervendus (cron, `08_selfheal.yml`) parandab konfiguratsiooni, kuid ei eemalda pahatahtlikke kontosid ega protsesse. Selleks on `07_incident_response.yml`.
