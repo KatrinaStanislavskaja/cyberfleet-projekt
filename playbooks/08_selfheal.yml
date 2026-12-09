@@ -1,0 +1,24 @@
+---
+# 08_selfheal.yml - self-healing: installs a cron job on hq-controller
+- name: Install cron self-healing on hq-controller
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Make sure cron is running
+      ansible.builtin.shell: pgrep -x cron >/dev/null || cron
+      changed_when: false
+
+    - name: Create /etc/cron.d/cyberfleet-selfheal
+      ansible.builtin.copy:
+        dest: /etc/cron.d/cyberfleet-selfheal
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          SHELL=/bin/bash
+          PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          ANSIBLE_HOST_KEY_CHECKING=False
+          */10 * * * * root flock -n /tmp/selfheal.lock sh -c 'cd /ansible && ansible-playbook -i hosts.ini playbooks/04_hardening.yml' >> /var/log/cyberfleet-selfheal.log 2>&1
+          5-59/10 * * * * root flock -n /tmp/selfheal.lock sh -c 'cd /ansible && ansible-playbook -i hosts.ini playbooks/05_security_audit.yml --tags fim_check' >> /var/log/cyberfleet-selfheal.log 2>&1
+          */5 * * * * root flock -n /tmp/cmdb.lock sh -c 'cd /ansible && ansible-playbook -i hosts.ini playbooks/02_generate_cmdb.yml' >> /var/log/cyberfleet-cmdb.log 2>&1

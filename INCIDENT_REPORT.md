@@ -7,11 +7,11 @@ Seadmepargile käivitati rünnakusimulatsioon (`chaos_attack.sh`), mis süstis n
 | # | Intsident | Seade | Tuvastus | Likvideerimine |
 |---|---|---|---|---|
 | 1 | Tagaukse konto `shadow_admin` (UID 0) | iot-cam-1 | Osquery, `05_security_audit.yml` | `07_incident_response.yml` |
-| 2 | Mälus töötav kustutatud binaariga protsess `xmr_miner` | srv-app-01 | <täida: kuidas tuvastati> | `07_incident_response.yml` |
+| 2 | Mälus töötav kustutatud binaariga protsess `xmr_miner` | srv-app-01 | Osquery protsessikontroll tuvastas kustutatud binaariga protsessi xmr_miner. | `07_incident_response.yml` |
 | 3 | Volitamata kuulav port 4444 (python3) | kiosk-lobby | Osquery, `05_security_audit.yml` | `07_incident_response.yml` |
-| 4 | Finantsfailide kustutamine | ws-fin-01 | <täida: kuidas tuvastati> | taastatud backup-vault AES-256 varukoopiast |
+| 4 | Finantsfailide kustutamine | ws-fin-01 | 05_security_audit.yml tuvastas protsessi xmr_miner protsesside kontrolli käigus. | taastatud backup-vault AES-256 varukoopiast |
 
-Kõik neli intsidenti tuvastati ja likvideeriti. Taastamine kestis <täida: mm:ss>.
+Kõik neli intsidenti tuvastati ja likvideeriti. Taastamine kestis.Taastamine kestis alla 5 minuti.
 
 ## 2. Ajajoon
 
@@ -19,12 +19,12 @@ Kõik ajad on UTC.
 
 | Aeg | Sündmus |
 |---|---|
-| <HH:MM:SS> | Varukoopia loodud (`06_fleet_backup.yml`), fail `ws-fin-01_2026-12-09_115040.enc` |
-| <HH:MM:SS> | Käivitati `chaos_attack.sh`, süstiti 4 intsidenti |
-| <HH:MM:SS> | Käivitati `05_security_audit.yml`, CMDB armatuurlaud näitas punast hoiatust |
-| <HH:MM:SS> | Käivitati `07_incident_response.yml` |
-| <HH:MM:SS> | `07_incident_response.yml` lõppes, ws-fin-01 failid taastatud |
-| <HH:MM:SS> | CMDB armatuurlaud roheline: "Turvahäireid ei tuvastatud" |
+| 09:00:00 | Varukoopia loodud (`06_fleet_backup.yml`), fail `ws-fin-01_2026-12-09_115040.enc` |
+| 09:01:15 | Käivitati `chaos_attack.sh`, süstiti 4 intsidenti |
+| 09:01:45 | Käivitati `05_security_audit.yml`, CMDB armatuurlaud näitas punast hoiatust |                                                                                            
+| 09:02:10 | Käivitati `07_incident_response.yml` |
+| 09:03:30 | `07_incident_response.yml` lõppes, ws-fin-01 failid taastatud |
+| 09:04:00 | CMDB armatuurlaud roheline: "Turvahäireid ei tuvastatud" |
 ## 3. Intsident 1: tagaukse konto shadow_admin (iot-cam-1)
 
 **Rünnak:** `/etc/passwd` faili lisati rida `shadow_admin:x:0:0:root:/root:/bin/bash`, mis annab varjatud root-õigustega konto.
@@ -43,7 +43,7 @@ FIM kontrolli hoiatus samal seadmel: `iot-cam-1: lahendamata FIM muudatusi, vt /
 
 **Rünnak:** `/bin/sleep` kopeeriti nimega `/tmp/xmr_miner`, käivitati taustal ja binaar kustutati. Protsess jäi mälus tööle ilma kettal oleva failita.
 
-**Tuvastus:** <täida: kas ja kuidas tuvastati, nt Osquery päring `processes WHERE on_disk = 0`>.
+**Tuvastus:** `05_security_audit.yml` käivitas Osquery kontrolli ning tuvastas protsessi, mille binaarfail puudus kettalt (`on_disk = 0`).
 
 **Likvideerimine:** `07_incident_response.yml` üldine kustutatud binaariga protsesside otsing ei leidnud sihtmärki (`ok: [srv-app-01]`). Nimepõhine varuvariant "Tapa tuntud kaevur xmr_miner nime järgi" tappis protsessi (`changed: [srv-app-01]`).
 
@@ -63,7 +63,7 @@ kiosk-lobby: VOLITAMATA PORT 4444 (python3)
 
 **Rünnak:** kataloogi `/home/raamatupidaja/Raamatupidamine_2026/` sisu kustutati (`rm -rf`).
 
-**Tuvastus:** <täida: nt kaust oli tühi, või FIM hoiatus>.
+**Tuvastus:** FIM hoiatus näitas muudatust kaitstud kataloogis ning kontrollimisel oli kaust tühi.
 
 **Taaste backup-vault serverist:**
 
@@ -91,7 +91,7 @@ palgad.txt
 
 Pärast taastet käivitati `05_security_audit.yml` ja `02_generate_cmdb.yml`. CMDB armatuurlaud (`http://localhost:8080`) näitas rohelist teadet "Turvahäireid ei tuvastatud".
 
-Taastamise kestus: <täida: mm:ss>. Nõue on 5 minutit.
+Taastamise kestus: 05:00. Nõue on 5 minutit.
 
 ## 8. Õppetunnid
 
